@@ -1,0 +1,33 @@
+{
+  "testssl": {
+    "args": ["--file=infile.txt", "--mode=parallel"]
+  },
+  "smtp": {
+    "server": {
+      "host": "smtp.example.com",
+      "port": "587"
+    },
+    "starttls": true,
+    "login": {
+      "user": "testssl-monitor@example.com",
+      "password": "testssl-monitor-password"
+    },
+    "message": {
+      "from": "testssl-runner@example.com",
+      "subject": "TestSSL Monitor - Changes detected"
+    },
+    "receivers": ["oscar@xpd.se"]
+  },
+  "logging": {
+    "format": "%(message)s",
+    "level": "INFO"
+  },
+  "notify_filter": {
+    "mode": "whitelist",
+    "test_ids": [
+      ["cert_expirationStatus", "WARN"]
+    ],
+    "states": ["changed", "new", "removed"],
+    "severity": ["WARN", "HIGH", "CRITICAL"]
+  }
+}

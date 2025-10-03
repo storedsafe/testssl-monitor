@@ -1,0 +1,9 @@
+# Python generated files
+*.swp
+.python-version
+.mypy_cache
+
+# testssl-monitor files
+*.db
+infile.txt
+config.json
