@@ -573,6 +573,62 @@ def format_email(diffs: dict[str, list[FindingDiff]]) -> str:
     output = ""
     return output
 
+def output_mail(diffs: dict[str, list[FindingDiff]], smtp_config: Any, smtp_ssl_config: Any):
+    # Format changed findings as HTML output
+    diffs_html: str = ""
+    for host, host_diffs in diffs.items():
+        for diff in host_diffs:
+            old_value = "None"
+            new_value = "None"
+            if diff.previous:
+                old_value = diff.previous.finding
+            if diff.current:
+                new_value = diff.current.finding
+            fields: dict[str, str] = {
+                "host": host,
+                "id": diff.get_test_id(),
+                "state": diff.state,
+                "severity": diff.get_severity(),
+                "old": old_value,
+                "new": new_value,
+            }
+            diffs_html += HTML_DIFF_TEMPLATE.format(**fields)
+    output = HTML_MESSAGE_TEMPLATE.format(diffs=diffs_html)
+
+    # Local function to send mail depending on SMTP/SMTPS config
+    def send_mail(smtp: SMTP, mail_config: dict[str, Any]):
+        message_config = mail_config.get("message", {})
+        login_config = mail_config.get("login", None)
+        receivers = mail_config.get("receivers", [])
+        if mail_config.get("starttls", False):
+            context = ssl.create_default_context()
+            smtp.starttls(context=context)
+        if login_config:
+            logger.debug("Authenticating with SMTP server.")
+            smtp.login(**login_config)
+        for receiver in receivers:
+            msg = MIMEText(output, "html")
+            from_address = message_config.get("from", "testssl-monitor@localhost")
+            to_address = receiver
+            msg["Subject"] = message_config.get("subject", "testssl-monitor")
+            msg["from"] = from_address
+            msg["to"] = to_address
+            smtp.sendmail(from_address, to_address, msg.as_string())
+
+    try:
+        # Send e-mail notifying changes
+        if smtp_ssl_config:
+            logger.debug("Sending notification e-mail using SMTP_SSL class")
+            with SMTP_SSL(**smtp_ssl_config["server"]) as smtp_ssl:
+                send_mail(smtp_ssl, smtp_ssl_config)
+        elif smtp_config:
+            logger.debug("Sending notification e-mail using SMTP class.")
+            with SMTP(**smtp_config["server"]) as smtp:
+                send_mail(smtp, smtp_config)
+        else:
+            logger.error('No SMTP config found, use "smtp" or "smtp_ssl" in config file.')
+    except Exception as e:
+        logger.error('Failed to send output email: %s', e)
 
 def main():
     # Configure available command line arguments for this script
@@ -748,59 +804,7 @@ def main():
         logger.info("No diffs found, skipping notify.")
         sys.exit()
 
-    # Format changed findings as HTML output
-    diffs_html: str = ""
-    for host, host_diffs in filtered_diffs.items():
-        for diff in host_diffs:
-            old_value = "None"
-            new_value = "None"
-            if diff.previous:
-                old_value = diff.previous.finding
-            if diff.current:
-                new_value = diff.current.finding
-            fields: dict[str, str] = {
-                "host": host,
-                "id": diff.get_test_id(),
-                "state": diff.state,
-                "severity": diff.get_severity(),
-                "old": old_value,
-                "new": new_value,
-            }
-            diffs_html += HTML_DIFF_TEMPLATE.format(**fields)
-    output = HTML_MESSAGE_TEMPLATE.format(diffs=diffs_html)
-
-    # Local function to send mail depending on SMTP/SMTPS config
-    def send_mail(smtp: SMTP, mail_config: dict[str, Any]):
-        message_config = mail_config.get("message", {})
-        login_config = mail_config.get("login", None)
-        receivers = mail_config.get("receivers", [])
-        if mail_config.get("starttls", False):
-            context = ssl.create_default_context()
-            smtp.starttls(context=context)
-        if login_config:
-            logger.debug("Authenticating with SMTP server.")
-            smtp.login(**login_config)
-        for receiver in receivers:
-            msg = MIMEText(output, "html")
-            from_address = message_config.get("from", "testssl-monitor@localhost")
-            to_address = receiver
-            msg["Subject"] = message_config.get("subject", "testssl-monitor")
-            msg["from"] = from_address
-            msg["to"] = to_address
-            smtp.sendmail(from_address, to_address, msg.as_string())
-
-    # Send e-mail notifying changes
-    if smtp_ssl_config:
-        logger.debug("Sending notification e-mail using SMTP_SSL class")
-        with SMTP_SSL(**smtp_ssl_config["server"]) as smtp:
-            send_mail(smtp, smtp_ssl_config)
-    elif smtp_config:
-        logger.debug("Sending notification e-mail using SMTP class.")
-        with SMTP(**smtp_config["server"]) as smtp:
-            send_mail(smtp, smtp_config)
-    else:
-        logger.error('No SMTP config found, use "smtp" or "smtp_ssl" in config file.')
-
+    output_mail(filtered_diffs, smtp_config, smtp_ssl_config)
 
 if __name__ == "__main__":
     main()
