@@ -13,6 +13,7 @@ import sqlite3
 import datetime
 import re
 import subprocess
+import shutil
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from smtplib import SMTP, SMTP_SSL
@@ -30,6 +31,8 @@ __status__ = "Development"
 ##
 
 SCRIPT_NAME = "testssl-monitor"
+
+TESTSSL_NAMES = ["testssl.sh", "testssl"]
 
 # Arguments to be filtered out from provided arguments for testssl.sh
 RESERVED_TESTSSL_ARGS = [
@@ -686,6 +689,16 @@ def main():
     # Set logging configuration
     logging.basicConfig(**log_config)
 
+    # Check if testssl.sh is installed
+    program_name = None
+    for name in TESTSSL_NAMES:
+        program_name = shutil.which(name)
+        if program_name is not None:
+            break
+    if program_name is None:
+        logger.critical("testssl.sh is not installed")
+        sys.exit(1)
+
     if not args.notify_only:
         # Compile arguments for testssl.sh
         testssl_args: list[str] = testssl_config.get("args", [])
@@ -716,7 +729,7 @@ def main():
         try:
             logging.info(f"Running testssl.sh {' '.join(testssl_args)}")
             subprocess.run(
-                ["testssl.sh", *testssl_args],
+                [program_name, *testssl_args],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )

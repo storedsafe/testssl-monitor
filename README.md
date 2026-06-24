@@ -2,6 +2,10 @@
 
 Monitors changes in output from testssl.sh.
 
+## Requirements
+
+Requires testssl.sh to be installed and in your PATH as `testssl` or `testssl.sh`.
+
 ## Configuration
 
 The configuration is by default read from `config.json`.
