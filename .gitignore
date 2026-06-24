@@ -7,3 +7,9 @@
 *.db
 infile.txt
 config.json
+testssl.sh
+
+# Suggested output directories
+html
+csv
+
